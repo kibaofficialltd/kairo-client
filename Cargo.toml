@@ -1,0 +1,48 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/kairo-core",
+    "crates/kairo-raknet",
+    "crates/kairo-bedrock",
+    "crates/kairo-world",
+    "crates/kairo-render",
+    "crates/kairo-android",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Kiba"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kibaofficialltd/kairo-client"
+
+[workspace.dependencies]
+kairo-core = { path = "crates/kairo-core" }
+kairo-raknet = { path = "crates/kairo-raknet" }
+kairo-bedrock = { path = "crates/kairo-bedrock" }
+kairo-world = { path = "crates/kairo-world" }
+kairo-render = { path = "crates/kairo-render" }
+
+glam = "0.29"
+bytemuck = { version = "1.19", features = ["derive"] }
+log = "0.4"
+thiserror = "2.0"
+flate2 = "1.0"
+bytes = "1.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+wgpu = "23.0"
+winit = "0.30"
+pollster = "0.4"
+android-activity = { version = "0.6", features = ["native-activity"] }
+android_logger = "0.14"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[profile.dev]
+opt-level = 1
