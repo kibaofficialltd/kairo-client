@@ -17,6 +17,7 @@ kairo-core.workspace = true
 kairo-raknet.workspace = true
 kairo-bedrock.workspace = true
 kairo-world.workspace = true
+kairo-assets.workspace = true
 kairo-render.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]

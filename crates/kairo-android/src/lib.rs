@@ -10,8 +10,10 @@ use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use glam::Vec3;
+use kairo_assets::{find_user_pack, load_pack_from_zip};
 use kairo_core::{BlockId, Face, FrameTelemetry, GraphicsPreset, KairoConfig};
 use kairo_raknet::ping_server;
+use kairo_render::atlas::generate_default_atlas;
 use kairo_render::{Camera, HudBatch, VoxelRenderer};
 use kairo_world::{build_chunk_mesh, raycast_block, ChunkPos, World};
 use winit::application::ApplicationHandler;
@@ -85,6 +87,7 @@ struct ButtonHits {
     set_lighting: Option<Rect>,
     set_fog: Option<Rect>,
     set_fly: Option<Rect>,
+    set_pack: Option<Rect>,
     set_back: Option<Rect>,
     // Servers
     srv_ping_all: Option<Rect>,
@@ -139,6 +142,7 @@ struct KairoApp {
     servers: Vec<ServerEntry>,
     ping_tx: mpsc::Sender<(usize, String)>,
     ping_rx: mpsc::Receiver<(usize, String)>,
+    pack_status: String,
 }
 
 impl KairoApp {
@@ -202,6 +206,32 @@ impl KairoApp {
             servers,
             ping_tx,
             ping_rx,
+            pack_status: "DEFAULT (TAP TO LOAD .MCPACK)".to_string(),
+        }
+    }
+
+    fn reload_user_pack(&mut self) {
+        let dirs = vec![
+            std::path::PathBuf::from("/sdcard/Android/data/com.kibaofficial.kairoclient/files/packs"),
+            std::path::PathBuf::from("/sdcard/KairoClient/packs"),
+            std::path::PathBuf::from("/sdcard/Download"),
+        ];
+        if let Some(pack_path) = find_user_pack(&dirs) {
+            let base = generate_default_atlas();
+            match load_pack_from_zip(&pack_path, base) {
+                Ok(loaded) => {
+                    if let Some(renderer) = self.renderer.as_ref() {
+                        renderer.reload_atlas(&loaded.atlas_rgba);
+                    }
+                    self.pack_status = format!("{} ({} TILES)", loaded.name.to_uppercase(), loaded.tiles_replaced);
+                }
+                Err(e) => {
+                    log::warn!("Kairo Pack load failed: {e}");
+                    self.pack_status = "LOAD FAILED (CHECK .MCPACK)".to_string();
+                }
+            }
+        } else {
+            self.pack_status = "NO .MCPACK FOUND IN DOWNLOAD".to_string();
         }
     }
 
@@ -510,6 +540,10 @@ impl KairoApp {
                     self.fly_mode = !self.fly_mode;
                     return true;
                 }
+                if self.hits.set_pack.is_some_and(|r| r.contains(x, y)) {
+                    self.reload_user_pack();
+                    return true;
+                }
                 if self.hits.set_back.is_some_and(|r| r.contains(x, y)) {
                     self.screen = self.return_screen;
                     return true;
@@ -647,7 +681,7 @@ impl KairoApp {
                 self.hud.button(r_set.x, r_set.y, r_set.w, r_set.h, "SETTINGS", s * 0.92, false);
                 self.hits.title_settings = Some(r_set);
 
-                self.hud.text(18.0, h - s * 10.0, "V0.2.0 M2  |  PURE RUST", s * 0.65, [0.9, 0.9, 0.9, 0.8]);
+                self.hud.text(18.0, h - s * 10.0, "V0.3.0 M3  |  PURE RUST", s * 0.65, [0.9, 0.9, 0.9, 0.8]);
             }
             Screen::Paused => {
                 self.hud.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.0, 0.58]);
@@ -679,27 +713,29 @@ impl KairoApp {
                 self.hud.rect(0.0, 0.0, w, h, [0.04, 0.04, 0.06, 0.82]);
                 let cx = w * 0.5;
                 self.hud.text_centered(cx, h * 0.10, "SETTINGS", s * 1.2, [1.0, 1.0, 1.0, 1.0]);
-                let bw = (w * 0.48).clamp(280.0, 560.0);
-                let bh = (h * 0.095).clamp(38.0, 62.0);
-                let gap = bh * 0.22;
-                let y0 = h * 0.22;
+                let bw = (w * 0.52).clamp(300.0, 620.0);
+                let bh = (h * 0.088).clamp(34.0, 56.0);
+                let gap = bh * 0.19;
+                let y0 = h * 0.19;
 
                 let preset_name = format!("PRESET: {:?}", self.config.preset).to_uppercase();
                 let dist_name = format!("RENDER DISTANCE: {} CHUNKS", self.config.render_distance);
                 let light_name = format!("SMOOTH LIGHTING: {}", if self.config.smooth_lighting { "ON" } else { "OFF" });
                 let fog_name = format!("FOG: {}", if self.config.fog_enabled { "ON" } else { "OFF" });
                 let fly_name = format!("FLY MODE: {}", if self.fly_mode { "ON" } else { "OFF" });
+                let pack_name = format!("PACK: {}", self.pack_status);
 
-                let rows = [preset_name, dist_name, light_name, fog_name, fly_name, "BACK".to_string()];
+                let rows = [preset_name, dist_name, light_name, fog_name, fly_name, pack_name, "BACK".to_string()];
                 for (i, label) in rows.iter().enumerate() {
                     let r = Rect { x: cx - bw * 0.5, y: y0 + (bh + gap) * i as f32, w: bw, h: bh };
-                    self.hud.button(r.x, r.y, r.w, r.h, label, s * 0.78, i == 5);
+                    self.hud.button(r.x, r.y, r.w, r.h, label, s * 0.72, i == 6);
                     match i {
                         0 => self.hits.set_preset = Some(r),
                         1 => self.hits.set_dist = Some(r),
                         2 => self.hits.set_lighting = Some(r),
                         3 => self.hits.set_fog = Some(r),
                         4 => self.hits.set_fly = Some(r),
+                        5 => self.hits.set_pack = Some(r),
                         _ => self.hits.set_back = Some(r),
                     }
                 }
@@ -901,8 +937,9 @@ impl ApplicationHandler for KairoApp {
         ));
         self.window = Some(window);
         self.last_chunk = None;
+        self.reload_user_pack();
         self.sync_chunks();
-        log::info!("Kairo Client M2 resumed ({}x{})", self.window_size.0, self.window_size.1);
+        log::info!("Kairo Client M3 resumed ({}x{})", self.window_size.0, self.window_size.1);
     }
 
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {

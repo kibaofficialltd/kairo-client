@@ -1,0 +1,11 @@
+[package]
+name = "kairo-assets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+image.workspace = true
+log.workspace = true
+thiserror.workspace = true
+zip.workspace = true

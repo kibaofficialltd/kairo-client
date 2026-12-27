@@ -41,6 +41,7 @@ pub struct VoxelRenderer {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     depth_view: wgpu::TextureView,
+    atlas_tex: wgpu::Texture,
     voxel_pipeline: wgpu::RenderPipeline,
     voxel_uniform_buf: wgpu::Buffer,
     voxel_bind_group: wgpu::BindGroup,
@@ -478,6 +479,7 @@ impl VoxelRenderer {
             queue,
             config: surf_config,
             depth_view,
+            atlas_tex,
             voxel_pipeline,
             voxel_uniform_buf,
             voxel_bind_group,
@@ -519,6 +521,34 @@ impl VoxelRenderer {
         self.config.height = height;
         self.surface.configure(&self.device, &self.config);
         self.depth_view = Self::create_depth_view(&self.device, width, height);
+    }
+
+    /// Hot-swaps the GPU block atlas from a user-imported Bedrock `.mcpack` / `.zip`.
+    pub fn reload_atlas(&self, rgba: &[u8]) {
+        if rgba.len() != (ATLAS_SIZE * ATLAS_SIZE * 4) as usize {
+            log::warn!("Kairo Renderer: unexpected atlas size {} bytes", rgba.len());
+            return;
+        }
+        self.queue.write_texture(
+            wgpu::ImageCopyTexture {
+                texture: &self.atlas_tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            rgba,
+            wgpu::ImageDataLayout {
+                offset: 0,
+                bytes_per_row: Some(4 * ATLAS_SIZE),
+                rows_per_image: Some(ATLAS_SIZE),
+            },
+            wgpu::Extent3d {
+                width: ATLAS_SIZE,
+                height: ATLAS_SIZE,
+                depth_or_array_layers: 1,
+            },
+        );
+        log::info!("Kairo Renderer: hot-swapped GPU block atlas");
     }
 
     pub fn upload_chunk(&mut self, pos: ChunkPos, mesh: &ChunkMesh) {
